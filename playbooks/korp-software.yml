@@ -5,10 +5,10 @@
   become: true
 
   roles:
-      - role: apache
-        tags: apache
       - role: korp-frontend
         tags: korp-frontend
+      - role: apache
+        tags: apache
       - role: korp-backend
         tags: korp-backend
       - role: geerlingguy.memcached
