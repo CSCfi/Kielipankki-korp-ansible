@@ -1,0 +1,89 @@
+---
+
+- name: Create corpus-installer group
+  ansible.builtin.group:
+    name: "{{ corpus_installation_user }}"
+    state: present
+
+- name: Create corpus-installer user
+  ansible.builtin.user:
+    name: "{{ corpus_installation_user }}"
+    group: "{{ corpus_installation_user }}"
+    groups: clarin,corpora
+    shell: /usr/sbin/nologin
+    create_home: false
+    state: present
+
+- name: Create corpus-installer directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ corpus_installation_config_dir }}"
+      owner: "{{ corpus_installation_user }}"
+      group: "{{ corpus_installation_user }}"
+      mode: "0750"
+    - path: "{{ corpus_installation_bin_dir }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - path: "{{ corpus_installation_state_dir }}"
+      owner: "{{ corpus_installation_user }}"
+      group: "{{ corpus_installation_user }}"
+      mode: "0750"
+    - path: "{{ corpus_installation_jobs_dir }}"
+      owner: "{{ corpus_installation_user }}"
+      group: "{{ corpus_installation_user }}"
+      mode: "0750"
+    - path: "{{ corpus_installation_status_dir }}"
+      owner: "{{ corpus_installation_user }}"
+      group: "{{ corpus_installation_user }}"
+      mode: "0750"
+
+- name: Deploy DB credential file
+  ansible.builtin.template:
+    src: db.env.j2
+    dest: "{{ corpus_installation_db_env_file }}"
+    owner: "{{ corpus_installation_user }}"
+    group: "{{ corpus_installation_user }}"
+    mode: "0400"
+  no_log: true
+
+- name: Deploy install job script
+  ansible.builtin.template:
+    src: corpus_installation_runner.py.j2
+    dest: "{{ corpus_installation_script }}"
+    owner: root
+    group: "{{ corpus_installation_user }}"
+    mode: "0754"
+
+- name: Deploy corpus-installation systemd unit
+  ansible.builtin.template:
+    src: corpus-installation@.service.j2
+    dest: /etc/systemd/system/corpus-installation@.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: corpus_installation_unit_file
+
+- name: Deploy corpus-installation-resume systemd unit
+  ansible.builtin.template:
+    src: corpus-installation-resume.service.j2
+    dest: /etc/systemd/system/corpus-installation-resume.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: corpus_installation_resume_unit_file
+
+- name: Reload systemd daemon if unit files changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: corpus_installation_unit_file.changed or corpus_installation_resume_unit_file.changed
+
+- name: Enable corpus-installation-resume on boot
+  ansible.builtin.systemd:
+    name: corpus-installation-resume.service
+    enabled: true

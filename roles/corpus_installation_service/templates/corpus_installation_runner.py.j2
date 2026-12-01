@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import logging
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import asdict, dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Optional
+
+JOBS_DIR = Path("{{ corpus_installation_jobs_dir }}")
+STATUS_DIR = Path("{{ corpus_installation_status_dir }}")
+SLEEP_SECONDS = 60
+
+logger = logging.getLogger("corpus_installation_runner")
+
+
+class JobError(Exception):
+    pass
+
+
+class JobState(str, Enum):
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
+def write_atomic(path: Path, content: str):
+    """Atomically replace path's contents with content via a temp file + rename."""
+    fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(content)
+        os.replace(tmp_path, path)
+    except Exception:
+        os.remove(tmp_path)
+        raise
+
+
+@dataclass
+class JobManifest:
+    requested_packages: list[str]
+    cleanup: bool
+    future_build: bool
+
+    @classmethod
+    def load(cls, path: Path):
+        """Load a job manifest from the given JSON file."""
+        return cls(**json.loads(path.read_text()))
+
+    def save(self, path: Path):
+        """Write this manifest to the given path atomically."""
+        write_atomic(path, json.dumps(asdict(self)))
+
+
+@dataclass
+class JobStatus:
+    job_id: str
+    state: JobState
+    completed_packages: list[str] = field(default_factory=list)
+    error: Optional[str] = None
+
+    @classmethod
+    def load(cls, path: Path):
+        """Load a job status from the given JSON file."""
+        data = json.loads(path.read_text())
+        data["state"] = JobState(data["state"])
+        return cls(**data)
+
+    def save(self, path: Path):
+        """Write this status to the given path atomically."""
+        write_atomic(path, json.dumps(asdict(self)))
+
+
+def run_job(job_file: Path):
+    """Run the install job described by job_file, resuming it if already partly done."""
+    if not job_file.is_file():
+        raise JobError(f"job file not found: {job_file}")
+
+    job_id = job_file.stem
+    status_file = STATUS_DIR / f"{job_id}.json"
+    manifest = JobManifest.load(job_file)
+
+    logger.info("job_id=%s", job_id)
+    logger.info("requested_packages=%s", manifest.requested_packages)
+    logger.info("cleanup=%s", manifest.cleanup)
+    logger.info("future_build=%s", manifest.future_build)
+
+    if status_file.is_file():
+        logger.info("Resuming existing status file for job %s", job_id)
+        status = JobStatus.load(status_file)
+        status.state = JobState.RUNNING
+    else:
+        status = JobStatus(job_id=job_id, state=JobState.RUNNING)
+    status.save(status_file)
+
+    for pkg in manifest.requested_packages:
+        if pkg in status.completed_packages:
+            logger.info("Skipping already-completed package: %s", pkg)
+            continue
+
+        logger.info(
+            "Pretending to install package: %s (sleeping %ds)", pkg, SLEEP_SECONDS
+        )
+        time.sleep(SLEEP_SECONDS)
+
+        status.completed_packages.append(pkg)
+        status.save(status_file)
+        logger.info("Marked %s as completed", pkg)
+
+    status.state = JobState.SUCCESS
+    status.save(status_file)
+    logger.info("Job %s completed successfully", job_id)
+
+
+def resume_check():
+    """Resume any job still marked running whose systemd unit is no longer active."""
+    for status_file in sorted(STATUS_DIR.glob("*.json")):
+        status = JobStatus.load(status_file)
+        if status.state is not JobState.RUNNING:
+            continue
+
+        unit = f"corpus-installation@{status.job_id}.service"
+        if (
+            subprocess.run(
+                ["systemctl", "is-active", "--quiet", unit], check=False
+            ).returncode
+            == 0
+        ):
+            logger.info("Job %s still active, leaving alone", status.job_id)
+            continue
+
+        logger.info(
+            "Job %s was interrupted (unit not active); marking interrupted and resuming",
+            status.job_id,
+        )
+        status.state = JobState.INTERRUPTED
+        status.save(status_file)
+
+        manifest_path = JOBS_DIR / f"{status.job_id}.json"
+        if not manifest_path.is_file():
+            logger.info("No manifest for job %s, cannot resume", status.job_id)
+            continue
+
+        subprocess.run(["systemctl", "start", "--no-block", unit], check=True)
+
+
+def build_parser():
+    """Build the command-line argument parser."""
+    parser = argparse.ArgumentParser(
+        description="Run or resume a corpus-installation job."
+    )
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--job-file", type=Path, help="path to a job manifest to run")
+    group.add_argument(
+        "--resume-check",
+        action="store_true",
+        help="resume any job interrupted by a reboot",
+    )
+    return parser
+
+
+def main():
+    """Parse arguments and dispatch to run_job() or resume_check()."""
+    logging.basicConfig(
+        level=logging.INFO, format="[corpus_installation_runner] %(message)s"
+    )
+    args = build_parser().parse_args()
+    try:
+        if args.job_file is not None:
+            run_job(args.job_file)
+        else:
+            resume_check()
+    except JobError as exc:
+        logger.error(str(exc))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

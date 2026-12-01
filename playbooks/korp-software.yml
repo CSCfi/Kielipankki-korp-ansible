@@ -11,5 +11,7 @@
         tags: apache
       - role: korp-backend
         tags: korp-backend
+      - role: corpus_installation_service
+        tags: corpus_installation
       - role: geerlingguy.memcached
         tags: memcached

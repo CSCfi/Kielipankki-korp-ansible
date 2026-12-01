@@ -1,0 +1,11 @@
+[Unit]
+Description=Corpus installation job %i
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+User={{ corpus_installation_user }}
+Group={{ corpus_installation_user }}
+ExecStart={{ corpus_installation_script }} --job-file {{ corpus_installation_jobs_dir }}/%i.json
+StandardOutput=journal
+StandardError=journal
