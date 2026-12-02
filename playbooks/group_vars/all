@@ -14,6 +14,15 @@ korp_appl_root: /v/appl
 korp_git_root: "{{ korp_appl_root }}/korp"
 korp_utils_root: "{{ korp_appl_root }}/utils"
 
+corpus_installation_user: corpus-installer
+corpus_installation_config_dir: /etc/corpus-installer
+corpus_installation_bin_dir: /opt/corpus-installer/bin
+corpus_installation_state_dir: /var/lib/corpus-installer
+corpus_installation_jobs_dir: "{{ corpus_installation_state_dir }}/jobs"
+corpus_installation_status_dir: "{{ corpus_installation_state_dir }}/status"
+corpus_installation_script: "{{ corpus_installation_bin_dir }}/corpus_installation_runner.py"
+corpus_installation_db_env_file: "{{ corpus_installation_config_dir }}/db.env"
+
 korp_domain: https://www.kielipankki.fi
 korp_url: "{{ korp_domain }}/{{ korp_path }}"
 korp_backend_url: "{{ korp_url }}/api8"
