@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -31,11 +32,21 @@ class JobState(str, Enum):
 
 
 def write_atomic(path: Path, content: str):
-    """Atomically replace path's contents with content via a temp file + rename."""
+    """Atomically replace path's contents with content via a temp file + rename.
+
+    For files that already exist, their owner and group are preserved. This prevents
+    root-running tasks (corpus-installation-resume) from locking the corpus-installer
+    user out of the files.
+    """
     fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(content)
+        if path.exists():
+            old_file = path.stat()
+            if old_file.st_uid != os.geteuid() or old_file.st_gid != os.getegid():
+                os.chown(tmp_path, old_file.st_uid, old_file.st_gid)
+            os.chmod(tmp_path, stat.S_IMODE(old_file.st_mode))
         os.replace(tmp_path, path)
     except Exception:
         os.remove(tmp_path)
