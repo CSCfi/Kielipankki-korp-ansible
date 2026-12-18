@@ -993,6 +993,18 @@ autoindex_info:
     text: 'The University of Oulu Päätalo collection'
     url: 'http://urn.fi/urn:nbn:fi:lb-2023110921'
 
+  - regex: 'plis/plis-src/*.zip'
+    text: 'CLARIN RES +ID +PLAN +BY +NC +LOC +PRIV +NORED +DEP +OTHER'
+    url: 'http://urn.fi/urn:nbn:fi:lb-2026040105'
+
+  - regex: 'plis/plis-src'
+    text: 'The Nordic database of podcasts (PLIS), source'
+    url: 'http://urn.fi/urn:nbn:fi:lb-2026040101'
+
+  - regex: 'plis'
+    text: 'The Nordic database of podcasts (PLIS)'
+    url: 'http://urn.fi/urn:nbn:fi:lb-2026040103'
+
   - regex: 'psychlingdesc'
     text: 'Psycholinguistic Descriptives'
     url: 'http://urn.fi/urn:nbn:fi:lb-2018081601'
