@@ -5,11 +5,13 @@
   become: true
 
   roles:
-      - role: apache
-        tags: apache
       - role: korp-frontend
         tags: korp-frontend
+      - role: apache
+        tags: apache
       - role: korp-backend
         tags: korp-backend
+      - role: corpus_installation_service
+        tags: corpus_installation
       - role: geerlingguy.memcached
         tags: memcached

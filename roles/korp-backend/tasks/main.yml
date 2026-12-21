@@ -136,7 +136,9 @@
 
 - name: Install gunicorn / start backend
   ansible.builtin.pip:
-    name: gunicorn
+    name:
+      - gunicorn
+      - packaging
     state: latest
     virtualenv: "{{ korp_backend_venv }}"
     virtualenv_python: "{{ korp_backend_venv_python }}"
