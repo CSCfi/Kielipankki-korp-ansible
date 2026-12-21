@@ -99,7 +99,12 @@
 
         - name: Generate a job id for this install
           ansible.builtin.set_fact:
-            job_id: "{{ ansible_facts['date_time'].iso8601_basic_short }}"
+            job_id: >-
+              {{
+                ansible_facts['date_time'].iso8601_basic_short
+                ~ '_' ~ resolved_packages[0].split('_korp_')[0]
+                ~ ('_etc' if resolved_packages | length > 1 else '')
+              }}
 
         - name: Write the job manifest
           ansible.builtin.copy:
