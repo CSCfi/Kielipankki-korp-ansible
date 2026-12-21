@@ -994,7 +994,7 @@ autoindex_info:
     url: 'http://urn.fi/urn:nbn:fi:lb-2023110921'
 
   - regex: 'plis/plis-src/*.zip'
-    text: 'CLARIN RES +ID +PLAN +BY +NC +LOC +PRIV +NORED +DEP +OTHER'
+    text: 'CLARIN RES +ID +PLAN +BY +NC +PRIV +NORED +DEP +OTHER'
     url: 'http://urn.fi/urn:nbn:fi:lb-2026040105'
 
   - regex: 'plis/plis-src'
