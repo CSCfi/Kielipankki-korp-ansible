@@ -1265,9 +1265,17 @@ autoindex_info:
     text: "Measurements of 15 L2 Finnish learners\\' vocabularies"
     url: 'http://urn.fi/urn:nbn:fi:lb-2022041921'
 
+  - regex: 'tboneslim/tboneslim-w-src/tboneslim-w-src.zip'
+    text: 'CLARIN RES +ID +PLAN +BY +NC +NORED +DEP'
+    url: 'http://urn.fi/urn:nbn:fi:lb-2024032823'
+
   - regex: 'tboneslim/tboneslim-src/tboneslim-src.zip'
     text: 'CC BY'
     url: 'http://urn.fi/urn:nbn:fi:lb-2022111623'
+
+  - regex: 'tboneslim/tboneslim-w-src'
+    text: 'T-Bone Slim Corpus, Westmoreland collection, source'
+    url: 'http://urn.fi/urn:nbn:fi:lb-2024032821'
 
   - regex: 'tboneslim/tboneslim-src'
     text: 'T-Bone Slim Corpus, source'
