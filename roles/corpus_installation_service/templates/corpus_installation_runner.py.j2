@@ -66,7 +66,7 @@ class JobManifest:
 
     def save(self, path: Path):
         """Write this manifest to the given path atomically."""
-        write_atomic(path, json.dumps(asdict(self)))
+        write_atomic(path, json.dumps(asdict(self), indent=4))
 
 
 @dataclass
@@ -85,7 +85,7 @@ class JobStatus:
 
     def save(self, path: Path):
         """Write this status to the given path atomically."""
-        write_atomic(path, json.dumps(asdict(self)))
+        write_atomic(path, json.dumps(asdict(self), indent=4))
 
 
 def run_job(job_file: Path):
