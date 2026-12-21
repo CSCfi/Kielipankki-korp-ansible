@@ -67,7 +67,7 @@
       set_fact:
         resolved_packages: "{{ resolved_packages + [resolved] }}"
         unresolved_packages: "{{ unresolved_packages + ([item] if resolved == '' else []) }}"
-      loop: "{{ corpus_packages_to_install }}"
+      loop: "{{ corpus_packages_to_install | default([]) }}"
       vars:
         # Check if item already has timestamp (full filename)
         is_full_name: "{{ item is regex('_korp_\\d{8}_\\d{6}\\.') }}"
@@ -95,6 +95,7 @@
         label: "Fetched {{ item.item }}"
 
     - name: Launch the detached corpus installation job
+      when: resolved_packages | length > 0 or future_build
       block:
 
         - name: Generate a job id for this install
@@ -102,7 +103,7 @@
             job_id: >-
               {{
                 ansible_facts['date_time'].iso8601_basic_short
-                ~ '_' ~ resolved_packages[0].split('_korp_')[0]
+                ~ '_' ~ (resolved_packages[0].split('_korp_')[0] if resolved_packages | length > 0 else 'future_build')
                 ~ ('_etc' if resolved_packages | length > 1 else '')
               }}
 
