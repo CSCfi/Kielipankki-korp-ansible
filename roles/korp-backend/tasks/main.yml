@@ -60,6 +60,7 @@
     owner: root
     group: root
     state: link
+    follow: false
   loop: "{{ v_to_data1_symlinks }}"
 
 - name: Create additional directories
