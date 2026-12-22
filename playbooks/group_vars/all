@@ -13,6 +13,8 @@ media_dir: "/data2/media"
 korp_appl_root: /v/appl
 korp_git_root: "{{ korp_appl_root }}/korp"
 korp_utils_root: "{{ korp_appl_root }}/utils"
+cwb_registry: /v/corpora/registry
+package_directory: "/v/corpora/pkgs"
 
 corpus_installation_user: corpus-installer
 corpus_installation_config_dir: /etc/corpus-installer

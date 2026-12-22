@@ -3,11 +3,11 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
-import time
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -15,7 +15,12 @@ from typing import Optional
 
 JOBS_DIR = Path("{{ corpus_installation_jobs_dir }}")
 STATUS_DIR = Path("{{ corpus_installation_status_dir }}")
-SLEEP_SECONDS = 60
+PACKAGE_DIRECTORY = Path("{{ package_directory }}")
+KP_UTIL_SCRIPTS_HOME = Path("{{ korp_utils_root }}/{{ kp_utils_name }}/scripts")
+CWB_REGISTRY = Path("{{ cwb_registry }}")
+KORP_BACKEND_CORPUSCONFIG_HOME = "{{ korp_backend_corpusconfig_home | default('') }}"
+KORP_CORPUS_CONFIG_DIR = "{{ korp_corpus_config_dir | default('') }}"
+DB_ENV_FILE = Path("{{ corpus_installation_db_env_file }}")
 
 logger = logging.getLogger("corpus_installation_runner")
 
@@ -40,7 +45,7 @@ def write_atomic(path: Path, content: str):
     """
     fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
         if path.exists():
             old_file = path.stat()
@@ -62,7 +67,7 @@ class JobManifest:
     @classmethod
     def load(cls, path: Path):
         """Load a job manifest from the given JSON file."""
-        return cls(**json.loads(path.read_text()))
+        return cls(**json.loads(path.read_text(encoding="utf-8")))
 
     def save(self, path: Path):
         """Write this manifest to the given path atomically."""
@@ -79,13 +84,94 @@ class JobStatus:
     @classmethod
     def load(cls, path: Path):
         """Load a job status from the given JSON file."""
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         data["state"] = JobState(data["state"])
         return cls(**data)
 
     def save(self, path: Path):
         """Write this status to the given path atomically."""
         write_atomic(path, json.dumps(asdict(self), indent=4))
+
+
+def load_db_env():
+    """Parse the KEY=value db.env file into a dict to merge into the subprocess environment."""
+    env = {}
+    for line in DB_ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition("=")
+        env[key] = value
+    return env
+
+
+def install_package(pkg: str, env: dict):
+    """
+    Run korp-install-corpora.sh for one package, streaming its output.
+
+    Raises JobError on a real failure.
+    """
+    # korp-install-corpora waits really long when the load is big, although installing
+    # a corpus isn't actually that demanding for the server, so use a high limit here.
+    cmd = [
+        "./korp-install-corpora.sh",
+        "--load-limit=50",
+        str(PACKAGE_DIRECTORY / pkg),
+    ]
+    output_lines = []
+    with subprocess.Popen(
+        cmd,
+        cwd=KP_UTIL_SCRIPTS_HOME,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    ) as process:
+        for line in process.stdout:
+            line = line.rstrip("\n")
+            logger.info("%s: %s", pkg, line)
+            output_lines.append(line)
+
+    if process.returncode != 0 and not any("skipping" in line for line in output_lines):
+        raise JobError(f"install failed for {pkg} (rc={process.returncode})")
+
+
+def cleanup_packages(packages: list):
+    """Delete downloaded package files after a successful install."""
+    for pkg in packages:
+        os.remove(PACKAGE_DIRECTORY / pkg)
+        logger.info("Removed %s", pkg)
+
+
+def install_corpus_configs():
+    """Copy backend corpus configs for any installed corpus that doesn't have one yet."""
+    if not KORP_CORPUS_CONFIG_DIR or not KORP_BACKEND_CORPUSCONFIG_HOME:
+        logger.info(
+            "future_build requested but corpus-config paths aren't set for this inventory; skipping"
+        )
+        return
+
+    config_dir = Path(KORP_CORPUS_CONFIG_DIR) / "corpora"
+    backend_home = Path(KORP_BACKEND_CORPUSCONFIG_HOME) / "corpora"
+
+    for registry_file in CWB_REGISTRY.iterdir():
+        name = registry_file.name
+        if (
+            not registry_file.is_file()
+            or name.endswith("~")
+            or ".bak" in name
+            or ".old" in name
+        ):
+            continue
+
+        src = backend_home / f"{name}.yaml"
+        dest = config_dir / f"{name}.yaml"
+        if not src.is_file() or dest.exists():
+            continue
+
+        shutil.copy2(src, dest)
+        os.chmod(dest, 0o640)
+        logger.info("Installed corpus config for %s", name)
 
 
 def run_job(job_file: Path):
@@ -110,19 +196,31 @@ def run_job(job_file: Path):
         status = JobStatus(job_id=job_id, state=JobState.RUNNING)
     status.save(status_file)
 
+    env = {**os.environ, **load_db_env()}
+
     for pkg in manifest.requested_packages:
         if pkg in status.completed_packages:
             logger.info("Skipping already-completed package: %s", pkg)
             continue
 
-        logger.info(
-            "Pretending to install package: %s (sleeping %ds)", pkg, SLEEP_SECONDS
-        )
-        time.sleep(SLEEP_SECONDS)
+        logger.info("Installing package: %s", pkg)
+        try:
+            install_package(pkg, env)
+        except JobError as exc:
+            status.state = JobState.FAILED
+            status.error = str(exc)
+            status.save(status_file)
+            raise
 
         status.completed_packages.append(pkg)
         status.save(status_file)
         logger.info("Marked %s as completed", pkg)
+
+    if manifest.cleanup:
+        cleanup_packages(manifest.requested_packages)
+
+    if manifest.future_build:
+        install_corpus_configs()
 
     status.state = JobState.SUCCESS
     status.save(status_file)

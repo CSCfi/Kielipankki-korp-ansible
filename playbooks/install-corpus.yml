@@ -29,7 +29,6 @@
     corpus_package_bucket: "korp_corpus_packages"
     s3cmd: "s3cmd --host=a3s.fi --host-bucket='%(bucket)s.a3s.fi'"
     cleanup: true
-    package_directory: "/v/corpora/pkgs"
   environment:
     AWS_SECRET_ACCESS_KEY: "{{ lookup('passwordstore', 'lb_passwords/korp/allas_robot_ec2_secret') }}"
     AWS_ACCESS_KEY_ID: "{{ lookup('passwordstore', 'lb_passwords/korp/allas_robot_ec2_access') }}"
